@@ -16,6 +16,9 @@ from tqdm import tqdm
 from abc import ABC, abstractmethod
 from pathlib import Path
 from mluti_paths import MultiPathGenerator
+from method.a_star import AStarAgent
+from method.mdp import QLearningAgent as MDPQLearningAgent, path_generator_with_human
+from method.mprl import QLearningAgent as MPRLQLearningAgent, limit, SIM, view_distance_with_cosine, distance
 
 class Agent(ABC):
     """Base agent class"""
@@ -229,324 +232,6 @@ class RiskCalculator:
                 plt.close()
         return risk_map
 
-class AStarAgent:
-    def __init__(self, env):
-        self.env = env
-
-    def heuristic(self, a, b):
-        """Manhattan distance heuristic function"""
-        return abs(a[0] - b[0]) + abs(a[1] - b[1])
-
-    def a_star_search(self, start, goal):
-        """A* search algorithm"""
-        open_set = []
-        # Add random number to break ties
-        heapq.heappush(open_set, (self.heuristic(start, goal), random.random(), start))
-        came_from = {}
-        g_score = {pos: float('inf') for pos in self.env.able_state}
-        g_score[start] = 0
-        f_score = {pos: float('inf') for pos in self.env.able_state}
-        f_score[start] = self.heuristic(start, goal)
-
-        while open_set:
-            # Pop and ignore random number used for sorting
-            current_f, _, current = heapq.heappop(open_set)
-
-            if current == goal:
-                # Path reconstruction
-                path = []
-                while current in came_from:
-                    path.append(current)
-                    current = came_from[current]
-                path.append(start)
-                path.reverse()
-                return path
-
-            # Randomize action order
-            for action in range(self.env.n_actions):
-                next_state, _ = self.env.step(current, action, 'path')
-                if next_state not in self.env.able_state:
-                    continue
-                tentative_g_score = g_score[current] + 1
-
-                if tentative_g_score < g_score[next_state]:
-                    came_from[next_state] = current
-                    g_score[next_state] = tentative_g_score
-                    new_f = tentative_g_score + self.heuristic(next_state, goal)
-                    f_score[next_state] = new_f
-                    # Add random number to break ties
-                    heapq.heappush(open_set, (new_f, random.random(), next_state))
-        return None
-
-class QLearningAgent:
-    def __init__(self, env, actions, n_episodes):
-        self.actions = actions
-        self.n_episodes = n_episodes
-        self.env = env
-        # Pre-cache legal actions for all possible states
-        self.legal_actions_cache = defaultdict(list)
-        for state in env.able_state:
-            self._cache_legal_actions(state)
-
-    def _cache_legal_actions(self, state):
-        """Pre-calculate legal actions for specified state"""
-        valid_actions = []
-        for action in self.actions:
-            next_state = self.env.get_state_action_space(state, action)
-            if next_state in self.env.able_state:
-                valid_actions.append(action)
-        self.legal_actions_cache[state] = valid_actions
-
-    def q_learning(self,alpha=0.1,gamma=0.9,epsilon=0.4,start = None, goals = None):
-        # Training
-        Q = {}
-        reward_iteration = []
-
-        for i in tqdm(range(self.n_episodes), leave=False):
-            state = start
-            episode_reward = 0.0
-            while state != goals:
-                # Fast Q-table entry access or initialization
-                if state not in Q:
-                    Q[state] = {a: 0.0 for a in self.legal_actions_cache[state]}
-                action = self._select_action(Q[state], epsilon)
-                next_state,reward = self.env.step(state,action,'train')
-                episode_reward += reward
-
-                # Pre-calculate next_state Q-table entry
-                if next_state not in Q:
-                    Q[next_state] = {a: 0.0 for a in self.legal_actions_cache[next_state]}
-
-                # Bellman equation update
-                max_q = max(Q[next_state].values()) if Q[next_state] else 0
-                
-                current_q = Q[state][action] 
-                Q[state][action] += alpha * (reward + gamma * max_q - current_q)
-
-                state = next_state
-                
-            reward_iteration.append(episode_reward)
-        return Q, reward_iteration
-    
-    def q_learning_with_human(self,alpha=0.1,gamma=0.9,epsilon=0.4,start = None,goals = None,human_simulator = None):
-        Q = defaultdict(lambda:{})
-
-        reward_iteration = []
-        for i in tqdm(range(self.n_episodes), leave=False):
-            state = start
-            episode_reward = 0.0
-            human_simulator.reset()
-            while state != goals:
-                if state not in Q:
-                    Q[state] = {a: 0.0 for a in self.legal_actions_cache[state]}
-                
-                action = self._select_action(Q[state], epsilon)
-                next_state,reward = self.env.step(state,action,'train')
-                human_state = [human.state for human in human_simulator.agents]
-                human_simulator._simulate_step()
-                for i,human in enumerate(human_simulator.agents):
-                    if (human.state == next_state):
-                        reward -= 2
-                    if (human.state == state and human_state[i] == next_state):
-                        reward -= 2
-
-                    # Calculate Q-value for current state-action
-                    episode_reward += reward
-
-                if next_state not in Q:
-                    Q[next_state] = {a: 0.0 for a in self.legal_actions_cache[next_state]}
-
-                max_q = max(Q[next_state].values()) if Q[next_state] else 0
-                current_q = Q[state][action] 
-                Q[state][action] += alpha * (reward+gamma*max_q - current_q)
-                
-                state = next_state
-        
-            reward_iteration.append(episode_reward)
-        return Q, reward_iteration
-
-    def _select_action(self, action_values, epsilon):
-        """Optimization: use numpy for faster random selection"""
-        if np.random.random() < epsilon:
-            return np.random.choice(list(action_values.keys()))
-        max_value = max(action_values.values())
-        max_actions = [a for a, v in action_values.items() if v == max_value]
-        return np.random.choice(max_actions)
-  
-def limit(all_actions, previous_action=None):
-    """
-    Limit action sequence to avoid consecutive opposite actions
-    """
-    if previous_action is None:
-        return all_actions  # Return all actions if no previous action
-    
-    # Define opposite action mapping
-    opposite_actions = {
-        0 : 1,
-        1 : 0,
-        2 : 3,
-        3 : 2
-    }
-    
-    # Filter out actions opposite to previous action
-    return [action for action in all_actions if action != opposite_actions.get(previous_action)]
-
-def path_generator_with_human(env, Q_dict, start, agent_goals, budget):
-    state = start
-    path = [state]
-    t = 0
-    while state != agent_goals and t < budget:
-        # Get Q-values for all available actions at current state
-        action_values = Q_dict.get(state)
-        
-        # Select actions with maximum Q-value
-        max_q = max(action_values.values())
-        best_actions = [a for a ,q in action_values.items() if q == max_q]
-        
-        unvisited_optimal = []
-        for action in best_actions:
-            next_state, _ = env.step(state, action, 'path')
-            if next_state not in path:
-                unvisited_optimal.append((action,next_state))
-
-        # 3. Unvisited optimal actions exist: randomly choose one
-        if unvisited_optimal:
-            chosen_action, next_state = random.choice(unvisited_optimal)
-        
-        # 4. No unvisited optimal actions: global search by Q-value descending order
-        else:
-            sorted_actions = sorted(action_values.items(), key=lambda x: -x[1])
-            for action, q in sorted_actions:
-                next_state, _ = env.step(state, action, 'path')
-                if next_state not in path:
-                    chosen_action = action
-                    break
-            else:  # All actions lead to cycles, force choose optimal action
-                chosen_action = random.choice(best_actions)
-                next_state, _ = env.step(state, chosen_action, 'path')
-        state = next_state
-        path.append(state)
-        t += 1
-   
-    return path
-
-def SIM(env, path_set, beta=0.5):
-    """Filter multiple paths to optimize runtime"""
-    
-    if not path_set:
-        return []
-    
-    # Step 1: Select initial base paths
-    min_length = min(len(path) for path in path_set)
-    base_paths = [path for path in path_set if len(path) == min_length]
-    
-    # Calculate edge point count
-    verge_point = []
-    for path in base_paths:
-        count = 0
-        for point in path:
-            if 0 in point or ('size' in globals() and size[0] in point):  # Assume size is external variable
-                count += 1
-        verge_point.append(count)
-    
-    max_verge = max(verge_point)
-    base_paths = [path for path, vp in zip(base_paths, verge_point) if vp == max_verge]
-    
-    better_path = base_paths.copy()
-    path_set = [p for p in path_set if p not in better_path]
-    
-    if not path_set:
-        return better_path
-    
-    # Step 2: Build initial similarity matrix
-    value_array = np.array([[view_distance_with_cosine(env, p, bp)[0] for p in path_set] for bp in better_path])
-    
-    # Step 3: Dynamic path filtering
-    while (len(path_set)>1):
-        # Calculate mean and generate filter mask
-        mean_value = np.mean(value_array, axis=1, keepdims=True)
-        mask = np.all(value_array >= beta * mean_value, axis=0)
-        filtered_indices = np.where(mask)[0]
-        
-        if filtered_indices.size == 0:
-            break
-            
-        # Update path set and similarity matrix
-        path_set = [path_set[i] for i in filtered_indices]
-        value_array = value_array[:, filtered_indices]
-        
-        # Select optimal candidate path
-        min_values = np.min(value_array, axis=0)
-        best_idx = np.argmax(min_values)
-        selected_path = path_set[best_idx]
-        
-        # Update data structure
-        better_path.append(selected_path)
-        path_set.pop(best_idx)
-        value_array = np.delete(value_array, best_idx, axis=1)
-        
-        # Calculate similarity for new path and merge into matrix
-        new_row = np.array([view_distance_with_cosine(env, p, selected_path)[0] for p in path_set])
-        value_array = np.vstack([value_array, new_row]) if value_array.size else new_row.reshape(1, -1)
-
-    return better_path
-
-def view_distance_with_cosine(env, path_new,path_contrast):
-    """
-    Distance and cosine similarity calculation
-    path_new: new path
-    path_contrast: reference path
-    """
-
-    # Path lengths
-    l = len(path_new)
-    L = len(path_contrast)
-
-    # Fill shorter path with goal position to make both paths same length
-    if L < l:
-        longpath = path_new
-        current_path = path_contrast + [path_contrast[-1]]*(l-L) # Fill short path
-    elif L > l:
-        longpath = path_contrast
-        current_path = path_new + [path_new[-1]]*(L-l)
-    else:
-        longpath = path_new
-        current_path = path_contrast
-
-    # Prepare for similarity calculation
-    current_path_new_array = np.array(current_path) - current_path[0]
-    current_path_new_array = current_path_new_array[1:]
-    path_contrast_array = np.array(path_contrast) - path_contrast[0]
-    path_contrast_array = path_contrast_array[1:]
-    path_new_array = np.array(path_new) - path_new[0]
-    path_new_array = path_new_array[1:]
-
-    # Calculate cosine similarity
-    dot_product = np.sum(current_path_new_array*path_contrast_array,axis=1) if L>l else np.sum(path_new_array*current_path_new_array,axis=1)
-    norm_path_l = np.linalg.norm(current_path_new_array,axis=1) if L>l else np.linalg.norm(path_new_array,axis=1)
-    norm_path_L = np.linalg.norm(path_contrast_array,axis=1) if L>l else np.linalg.norm(current_path_new_array,axis=1)
-    multiplity = norm_path_l*norm_path_L
-    cosine = dot_product/multiplity
-    n_cosine = -cosine + 1 
-    
-    # Calculate distance similarity
-    dis = [2/(env.height+env.width)*distance(x,y) for x,y in zip(longpath[1:],current_path[1:])] 
-    
-    # Combine similarity measures
-    smi_max = [min(x,y) for x,y in zip(n_cosine,dis)]
-    
-    # Average similarity value
-    maxvalue = sum(smi_max)/len(smi_max)
-
-    return [maxvalue]
-
-def distance(point1, point2):
-    """
-    Calculate distance between two points: Manhattan distance
-    """
-    d = abs(point1[0]-point2[0]) + abs(point1[1]-point2[1])
-    return d
-
 def safer_path(path_set,risk_map):
     """
     Safe path selection in environment with random human movement
@@ -677,7 +362,7 @@ def evaluation_mprl(args):
     random.seed(seed)
     np.random.seed(seed)
     env = Env(agent_start, agent_goal, obstacles, size)
-    agent = QLearningAgent(env,actions=list(range(env.n_actions)),n_episodes=n_episode)
+    agent = MPRLQLearningAgent(env,actions=list(range(env.n_actions)),n_episodes=n_episode)
     simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans,steps_per_sim=budget)
     start_time = time.time()
     Q, rewards_simulation = agent.q_learning(alpha,gamma,epsilon,agent_start,agent_goal)
@@ -719,7 +404,7 @@ def evaluation_mdp(args):
     random.seed(seed)
     np.random.seed(seed)
     env = Env(agent_start, agent_goal, obstacles, size)
-    agent = QLearningAgent(env,actions=list(range(env.n_actions)),n_episodes=n_episode)
+    agent = MDPQLearningAgent(env,actions=list(range(env.n_actions)),n_episodes=n_episode)
     simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans)
     start_time = time.time()
     Q_human, reward_with_human = agent.q_learning_with_human(alpha,gamma,epsilon,agent_start,agent_goal,simulator)
@@ -793,60 +478,60 @@ def main(name,args):
             for step in col_steps:
                 middle_dict[step] += 1
     
-    # Use consistent experiment numbering
-    experiment_number = get_next_experiment_number(
-        f'result/mprl/Map_{size[0]}/human_{num_humans}', name)
-    
-    filename = 'result/mprl/Map_{}/human_{}/{}/{}_result/data_{}.txt'.format(
-        size[0], num_humans, name, name, experiment_number)
-    
-    # Ensure directories exist
-    Path(filename).parent.mkdir(parents=True, exist_ok=True)
-    
-    with open(filename, 'w', encoding='utf-8') as f:
-        # Write conflict rate, success rate and reward
-        f.write("{}成功率:{}\n".format(name,success_list))
-        f.write("{}成功率均值:{}\n".format(name,np.mean(success_list)))
-        f.write("{}成功率标准差:{}\n".format(name,np.std(success_list)))
-    
-        f.write("{}冲突率:{}\n".format(name,col_number))
-        f.write("{}冲突率均值:{}\n".format(name,np.mean(col_number)))
-        f.write("{}冲突率标准差:{}\n".format(name,np.std(col_number)))  
+        # Use consistent experiment numbering
+        experiment_number = get_next_experiment_number(
+            f'result/mprl/Map_{size[0]}/human_{num_humans}', name)
         
-        f.write("{}回报:{}\n".format(name,reward_list))
-        f.write("{}回报均值:{}\n".format(name,np.mean(reward_list)))
-        f.write("{}回报标准差:{}\n".format(name,np.std(reward_list)))
+        filename = 'result/mprl/Map_{}/human_{}/{}/{}_result/data_{}.txt'.format(
+            size[0], num_humans, name, name, experiment_number)
+        
+        # Ensure directories exist
+        Path(filename).parent.mkdir(parents=True, exist_ok=True)
+        
+        with open(filename, 'w', encoding='utf-8') as f:
+            # Write conflict rate, success rate and reward
+            f.write("{}成功率:{}\n".format(name,success_list))
+            f.write("{}成功率均值:{}\n".format(name,np.mean(success_list)))
+            f.write("{}成功率标准差:{}\n".format(name,np.std(success_list)))
+        
+            f.write("{}冲突率:{}\n".format(name,col_number))
+            f.write("{}冲突率均值:{}\n".format(name,np.mean(col_number)))
+            f.write("{}冲突率标准差:{}\n".format(name,np.std(col_number)))  
+            
+            f.write("{}回报:{}\n".format(name,reward_list))
+            f.write("{}回报均值:{}\n".format(name,np.mean(reward_list)))
+            f.write("{}回报标准差:{}\n".format(name,np.std(reward_list)))
 
-        f.write("{}时间:{}\n".format(name,Time_list))
-        f.write("{}时间均值:{}\n".format(name,np.mean(Time_list)))
-        f.write("{}时间标准差:{}\n".format(name,np.std(Time_list)))
-    
-    x_values = list(middle_dict.keys())
-    y_values = list(middle_dict.values())
-    
-    # Ensure directories exist for conflict data
-    conflict_dir = 'result/mprl/Map_{}/human_{}/{}/{}_txt'.format(
-        size[0], num_humans, name, name)
-    Path(conflict_dir).mkdir(parents=True, exist_ok=True)
-    
-    save_plot_data_as_txt(x_values, y_values, 
-                         '{}/conflict_{}_{}.txt'.format(conflict_dir, name, experiment_number))
-    
-    # Ensure directories exist for pictures
-    picture_dir = 'result/mprl/Map_{}/human_{}/{}/{}_conflict'.format(
-        size[0], num_humans, name, name)
-    Path(picture_dir).mkdir(parents=True, exist_ok=True)
-    
-    plt.rcParams['figure.figsize'] = (10, 6)
-    plt.plot(x_values, y_values, color='blue', marker='o', label=name)
-    plt.title('conflict')
-    plt.xticks(range(0,budget+1,1))
-    plt.xlabel('step')
-    plt.ylabel('conflict numbers')
-    plt.legend()
-    plt.savefig('{}/conflict_{}_{}.pdf'.format(picture_dir, name, experiment_number),
-                dpi=300,bbox_inches='tight')
-    plt.close()  # 关闭图形，不显示
+            f.write("{}时间:{}\n".format(name,Time_list))
+            f.write("{}时间均值:{}\n".format(name,np.mean(Time_list)))
+            f.write("{}时间标准差:{}\n".format(name,np.std(Time_list)))
+        
+        x_values = list(middle_dict.keys())
+        y_values = list(middle_dict.values())
+        
+        # Ensure directories exist for conflict data
+        conflict_dir = 'result/mprl/Map_{}/human_{}/{}/{}_txt'.format(
+            size[0], num_humans, name, name)
+        Path(conflict_dir).mkdir(parents=True, exist_ok=True)
+        
+        save_plot_data_as_txt(x_values, y_values, 
+                            '{}/conflict_{}_{}.txt'.format(conflict_dir, name, experiment_number))
+        
+        # Ensure directories exist for pictures
+        picture_dir = 'result/mprl/Map_{}/human_{}/{}/{}_conflict'.format(
+            size[0], num_humans, name, name)
+        Path(picture_dir).mkdir(parents=True, exist_ok=True)
+        
+        plt.rcParams['figure.figsize'] = (10, 6)
+        plt.plot(x_values, y_values, color='blue', marker='o', label=name)
+        plt.title('conflict')
+        plt.xticks(range(0,budget+1,1))
+        plt.xlabel('step')
+        plt.ylabel('conflict numbers')
+        plt.legend()
+        plt.savefig('{}/conflict_{}_{}.pdf'.format(picture_dir, name, experiment_number),
+                    dpi=300,bbox_inches='tight')
+        plt.close()  # 关闭图形，不显示
 
 # --------
 if __name__ == "__main__":
@@ -859,7 +544,7 @@ if __name__ == "__main__":
     parser.add_argument('--human_simulations', type=int, default=2000, help='the number of human simulations')
     parser.add_argument('--budget', type=int, default=20, help='number of simulations for evaluation')
     parser.add_argument('--num_humans', type=int, default=1, help='the number of human')
-    parser.add_argument('--method', type=str, default='mprl', help='the method,like mprl,a_star,mdp')
+    parser.add_argument('--method', type=str, default='a_star', help='the method,like mprl,a_star,mdp')
     parser.add_argument('--param', type=str, default='yaml/10x10.yaml', help='the information of map')
     
     args = parser.parse_args()
@@ -872,6 +557,7 @@ if __name__ == "__main__":
     budget = args.budget
     num_humans = args.num_humans
     method = args.method
+    
     
     # Set global random seeds for reproducibility
     random.seed(42)
@@ -909,5 +595,6 @@ if __name__ == "__main__":
                         epsilon,n_episode,human_start,human_goal) for i in range(1,simulation_times+1)]
     main(method,args)
     
+    #the data in the result folder
     print('The algorithm is done! Thanks for your patience!')
     
