@@ -583,7 +583,7 @@ def simulation(env,step):
 
     return plan
 
-def Evaluation_collision_with_human(path,simulator,agent_goals):
+def Evaluation_collision_with_human(path,simulator,agent_goal):
     """
     Simulate agent following safest path while humans start from their positions
     :param agent_path: Agent's safe path
@@ -601,7 +601,7 @@ def Evaluation_collision_with_human(path,simulator,agent_goals):
     collision_step = []
     conflict = False
     reward = length*(-0.1)
-    if path[-1] in agent_goals:
+    if path[-1] == agent_goal:
         reward += 10
     simulator.reset()
     
@@ -672,16 +672,16 @@ def get_next_experiment_number(base_path, method_name):
 
 def evaluation_mprl(args):
     mul_path = []
-    i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
+    i,agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
     seed = 42 + i
     random.seed(seed)
     np.random.seed(seed)
-    env = Env(agent_start, agent_goals, obstacles, size)
+    env = Env(agent_start, agent_goal, obstacles, size)
     agent = QLearningAgent(env,actions=list(range(env.n_actions)),n_episodes=n_episode)
     simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans,steps_per_sim=budget)
     start_time = time.time()
-    Q, rewards_simulation = agent.q_learning(alpha,gamma,epsilon,agent_start,agent_goals)
-    multi_generator = MultiPathGenerator(env, Q, agent_start, agent_goals, N=2000, T=budget)
+    Q, rewards_simulation = agent.q_learning(alpha,gamma,epsilon,agent_start,agent_goal)
+    multi_generator = MultiPathGenerator(env, Q, agent_start, agent_goal, N=1000, T=budget)
     
     mul_path_tuple = multi_generator.generate_paths()
     mul_path = list(map(list, mul_path_tuple))
@@ -696,11 +696,11 @@ def evaluation_mprl(args):
     Time = end_time - start_time
         
     # MPRL evaluation
-    collision_count, collision_step, collision_postion, human_path, conflict, reward_mprl= Evaluation_collision_with_human(safe_path,simulator,agent_goals)
-    mprl_success = 1 if (not conflict) and (safe_path[-1] == agent_goals) else 0
-    if i % 1 == 0:
+    collision_count, collision_step, collision_postion, human_path, conflict, reward_mprl= Evaluation_collision_with_human(safe_path,simulator,agent_goal)
+    mprl_success = 1 if (not conflict) and (safe_path[-1] == agent_goal) else 0
+    if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/mprl/mprl_safe/mprl-path_al_{}_ga_{}_eps_{}_epis_{}_iter{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=safe_path, rows=size[0],cols=size[1])
-    if i % 1 == 0:
+    if i % 100 == 0:
         plt.figure(figsize=(10, 6))
         plt.plot(range(len(rewards_simulation)), rewards_simulation, '--', linewidth=2)
         plt.title('trian_alpha={}, gamma={}, epsilon={}, episode={}'.format(alpha,gamma,epsilon,n_episode))
@@ -714,23 +714,23 @@ def evaluation_mprl(args):
     }
 
 def evaluation_mdp(args):
-    i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
+    i,agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
     seed = 42 + i
     random.seed(seed)
     np.random.seed(seed)
-    env = Env(agent_start, agent_goals, obstacles, size)
+    env = Env(agent_start, agent_goal, obstacles, size)
     agent = QLearningAgent(env,actions=list(range(env.n_actions)),n_episodes=n_episode)
     simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans)
     start_time = time.time()
-    Q_human, reward_with_human = agent.q_learning_with_human(alpha,gamma,epsilon,agent_start,agent_goals,simulator)
-    classical_path = path_generator_with_human(env, Q_human,agent_start,agent_goals,budget)
+    Q_human, reward_with_human = agent.q_learning_with_human(alpha,gamma,epsilon,agent_start,agent_goal,simulator)
+    classical_path = path_generator_with_human(env, Q_human,agent_start,agent_goal,budget)
     end_time = time.time()
     Time = end_time - start_time
-    collision_count_human, collision_step_human, collision_postion_human, human_path, conflict_human, reward_mdp = Evaluation_collision_with_human(classical_path, simulator,agent_goals)
-    mdp_success = 1 if (not conflict_human) and (classical_path[-1] == agent_goals) else 0
-    if i % 1 == 0:
+    collision_count_human, collision_step_human, collision_postion_human, human_path, conflict_human, reward_mdp = Evaluation_collision_with_human(classical_path, simulator,agent_goal)
+    mdp_success = 1 if (not conflict_human) and (classical_path[-1] == agent_goal) else 0
+    if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/mdp/mdp_path/mdp-path_al_{}_ga_{}_eps_{}_epis_{}_iter_{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=classical_path, rows=size[0],cols=size[1])
-    if i % 1 == 0:
+    if i % 100 == 0:
         plt.figure(figsize=(10, 6))
         plt.plot(range(len(reward_with_human)), reward_with_human, '--', linewidth=2)
         plt.title('trian_alpha={}, gamma={}, epsilon={}, episode={}'.format(alpha,gamma,epsilon,n_episode))
@@ -744,20 +744,20 @@ def evaluation_mdp(args):
     }
 
 def evaluation_a_star(args):
-    i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
+    i,agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
     seed = 42 + i
     random.seed(seed)
     np.random.seed(seed)
-    env = Env(agent_start, agent_goals, obstacles, size)
+    env = Env(agent_start, agent_goal, obstacles, size)
     simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans)
     start_time = time.time()
     a_star_agent = AStarAgent(env)
     end_time = time.time()
     Time = end_time - start_time
-    path = a_star_agent.a_star_search(agent_start,agent_goals)
-    collision_count_a_star, collision_step_a_star, collision_postion_a_star, a_star_human_path, conflict, reward_a_star = Evaluation_collision_with_human(path, simulator,agent_goals)
-    a_star_success = 1 if (not conflict) and (path[-1] == agent_goals) else 0
-    if i % 1 == 0:
+    path = a_star_agent.a_star_search(agent_start,agent_goal)
+    collision_count_a_star, collision_step_a_star, collision_postion_a_star, a_star_human_path, conflict, reward_a_star = Evaluation_collision_with_human(path, simulator,agent_goal)
+    a_star_success = 1 if (not conflict) and (path[-1] == agent_goal) else 0
+    if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/a_star/a_star_path/a_star-path_al_{}_ga_{}_eps_{}_epis_{}_iter={}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=path, rows=size[0],cols=size[1])
     del env
     return {
@@ -797,7 +797,7 @@ def main(name,args):
     experiment_number = get_next_experiment_number(
         f'result/mprl/Map_{size[0]}/human_{num_humans}', name)
     
-    filename = 'result/mprl/Map_{}/human_{}/{}/{}_result/data_{}'.format(
+    filename = 'result/mprl/Map_{}/human_{}/{}/{}_result/data_{}.txt'.format(
         size[0], num_humans, name, name, experiment_number)
     
     # Ensure directories exist
@@ -833,7 +833,7 @@ def main(name,args):
                          '{}/conflict_{}_{}.txt'.format(conflict_dir, name, experiment_number))
     
     # Ensure directories exist for pictures
-    picture_dir = 'result/mprl/Map_{}/human_{}/{}/{}_picture'.format(
+    picture_dir = 'result/mprl/Map_{}/human_{}/{}/{}_conflict'.format(
         size[0], num_humans, name, name)
     Path(picture_dir).mkdir(parents=True, exist_ok=True)
     
@@ -846,9 +846,7 @@ def main(name,args):
     plt.legend()
     plt.savefig('{}/conflict_{}_{}.pdf'.format(picture_dir, name, experiment_number),
                 dpi=300,bbox_inches='tight')
-    plt.show(block=False)
-    plt.pause(2)
-    plt.close()
+    plt.close()  # 关闭图形，不显示
 
 # --------
 if __name__ == "__main__":
@@ -910,8 +908,6 @@ if __name__ == "__main__":
     args = [(i,agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,
                         epsilon,n_episode,human_start,human_goal) for i in range(1,simulation_times+1)]
     main(method,args)
-
-    #data in ./result/  
     
     print('The algorithm is done! Thanks for your patience!')
     

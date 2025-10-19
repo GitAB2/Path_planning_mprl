@@ -8,6 +8,8 @@ import subprocess
 import yaml
 import time
 from pathlib import Path
+import matplotlib
+matplotlib.use('Agg')  # 设置为非交互式后端，不显示图形界面
 
 def load_experiment_config(config_path):
     """Load experiment configuration from YAML file"""

@@ -9,6 +9,9 @@ import yaml
 from pathlib import Path
 import re
 import json
+import matplotlib
+matplotlib.use('Agg')  # 设置为非交互式后端，不显示图形界面
+import matplotlib.pyplot as plt
 
 def parse_result_file(file_path):
     """Parse a result file and extract metrics"""
