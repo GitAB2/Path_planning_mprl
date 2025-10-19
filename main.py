@@ -212,7 +212,7 @@ class RiskCalculator:
                 plt.clf()
                 plt.close()
         return risk_map
-#----------------------------------------
+
 class AStarAgent:
     def __init__(self, env):
         self.env = env
@@ -261,7 +261,7 @@ class AStarAgent:
                     # Add random number to break ties
                     heapq.heappush(open_set, (new_f, random.random(), next_state))
         return None
-#----------------------------------------
+
 class QLearningAgent:
     def __init__(self, env, actions, n_episodes):
         self.actions = actions
@@ -356,68 +356,8 @@ class QLearningAgent:
         max_value = max(action_values.values())
         max_actions = [a for a, v in action_values.items() if v == max_value]
         return np.random.choice(max_actions)
-    
-    
-#----------------------------------------
-class Stack:
-    def __init__(self):
-        self.items = []  # Store stack elements (tuple(s),i,list[actions],state_pos)
-        self.entry_map = set() # For fast element existence check
 
-    def is_empty(self):
-        return len(self.items) == 0  # Check if stack is empty
-
-    def push(self, item):
-        state ,path_idx,_,_ = item
-        self.items.append(item)  # Push operation
-        self.entry_map.add((state,path_idx))
-
-    def contains(self,state,path_idx):
-        # Check if stack contains specified state and path index
-        return (state,path_idx) in self.entry_map
-    
-    def pop_action(self,path_idx):
-        for i in reversed(range(len(self.items))):
-            item = self.items[i]
-            if item[1] == path_idx and item[2]:
-                action = item[2].pop()
-                if not item[2]:  # Remove if action list is empty
-                    self.items.pop(i)
-                return action
-        return None
-    
-    def pop(self):
-        if self.is_empty():
-            raise IndexError("pop from empty stack")
-        return self.items.pop() # Last pushed state
-
-    def update_stack(self):
-        if self.is_empty():
-            raise IndexError("peek from empty stack")
-        if len(self.items[-1][2]) >= 1:
-            a = self.items[-1][2].pop()
-            if not self.items[-1][2]:  # Remove state if action list is empty
-                removed_item = self.items.pop()
-                self.entry_map.remove((removed_item[0],removed_item[1]))    
-            return a  # Get optimal action from top element
-        return None
-    
-    def peek(self):
-        if self.is_empty():
-            return None
-        else:
-            return self.items[-1]  # View top element
-    def peek_state(self):
-        if self.is_empty():
-            return None
-        else:
-            return self.items[-1][0]  # View top element state
-    def _items(self):
-        return [item[0] for item in self.items]
-    
-    def size(self):
-        return len(self.items)  # Return stack size
- 
+#-----------------------------------------   
 def limit(all_actions, previous_action=None):
     """
     Limit action sequence to avoid consecutive opposite actions
@@ -435,6 +375,7 @@ def limit(all_actions, previous_action=None):
     
     # Filter out actions opposite to previous action
     return [action for action in all_actions if action != opposite_actions.get(previous_action)]
+
 #----------------------------------------
 def path_generator_with_human(env, Q_dict, start, agent_goals, budget):
     state = start
@@ -475,6 +416,7 @@ def path_generator_with_human(env, Q_dict, start, agent_goals, budget):
    
     return path
 
+#----------------------------------------
 def SIM(env, path_set, beta=0.5):
     """Filter multiple paths to optimize runtime"""
     
@@ -587,7 +529,6 @@ def view_distance_with_cosine(env, path_new,path_contrast):
     return [maxvalue]
 
 #----------------------------------------
-
 def distance(point1, point2):
     """
     Calculate distance between two points: Manhattan distance
@@ -595,6 +536,7 @@ def distance(point1, point2):
     d = abs(point1[0]-point2[0]) + abs(point1[1]-point2[1])
     return d
 
+#----------------------------------------
 def jaccard_similarity(path1, path2):## 1: same path, 0: completely different
     """Calculate Jaccard similarity between two paths"""
     set1 = set(path1)
@@ -683,6 +625,7 @@ def risk_map(env,sim=2000, step=30, recoverd=False):
 
     return risk_map
 
+#----------------------------------------
 def Evaluation_collision_with_human(path,simulator,agent_goals):
     """
     Simulate agent following safest path while humans start from their positions
@@ -724,27 +667,9 @@ def Evaluation_collision_with_human(path,simulator,agent_goals):
     if collision_count:
         conflict = True
         
-    return collision_count, collision_step, collision_position, human_path, conflict, reward
-#-------------------------------------------------------------------------------        
+    return collision_count, collision_step, collision_position, human_path, conflict, reward      
 
-def evaluation_a_star(args):
-    i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
-    env = Env(agent_start, agent_goals, obstacles, size)
-    simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans)
-    start_time = time.time()
-    a_star_agent = AStarAgent(env)
-    end_time = time.time()
-    Time = end_time - start_time
-    path = a_star_agent.a_star_search(agent_start,agent_goals)
-    collision_count_a_star, collision_step_a_star, collision_postion_a_star, a_star_human_path, conflict, reward_a_star = Evaluation_collision_with_human(path, simulator,agent_goals)
-    a_star_success = 1 if (not conflict) and (path[-1] == agent_goals) else 0
-    if i % 1 == 0:
-        env.create_grid_map('result/mprl/Map_{}/human_{}/a_star/a_star_path/a_star-path_al_{}_ga_{}_eps_{}_epis_{}_iter={}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=path, rows=size[0],cols=size[1])
-    del env
-    return {
-        'a_star': (collision_count_a_star, a_star_success, reward_a_star, collision_step_a_star, Time)
-    }
-
+#----------------------------------------
 def evaluation_mprl(args):
     mul_path = []
     i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
@@ -786,6 +711,7 @@ def evaluation_mprl(args):
         'mprl': (collision_count, mprl_success, reward_mprl, collision_step, Time)
     }
 
+#----------------------------------------
 def evaluation_mdp(args):
     i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
     env = Env(agent_start, agent_goals, obstacles, size)
@@ -813,6 +739,26 @@ def evaluation_mdp(args):
        'mdp': (collision_count_human, mdp_success, reward_mdp, collision_step_human, Time)
     }
 
+#----------------------------------------
+def evaluation_a_star(args):
+    i,agent_start,agent_goals,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal = args
+    env = Env(agent_start, agent_goals, obstacles, size)
+    simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans)
+    start_time = time.time()
+    a_star_agent = AStarAgent(env)
+    end_time = time.time()
+    Time = end_time - start_time
+    path = a_star_agent.a_star_search(agent_start,agent_goals)
+    collision_count_a_star, collision_step_a_star, collision_postion_a_star, a_star_human_path, conflict, reward_a_star = Evaluation_collision_with_human(path, simulator,agent_goals)
+    a_star_success = 1 if (not conflict) and (path[-1] == agent_goals) else 0
+    if i % 1 == 0:
+        env.create_grid_map('result/mprl/Map_{}/human_{}/a_star/a_star_path/a_star-path_al_{}_ga_{}_eps_{}_epis_{}_iter={}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=path, rows=size[0],cols=size[1])
+    del env
+    return {
+        'a_star': (collision_count_a_star, a_star_success, reward_a_star, collision_step_a_star, Time)
+    }
+
+#----------------------------------------
 def parse_coordinates(arg):
     # Remove parentheses and spaces, split by comma
     parts = arg.replace('(', '').replace(')', '').replace(' ', '').split(',')
@@ -820,12 +766,14 @@ def parse_coordinates(arg):
     coordinates = [(int(parts[i]), int(parts[i + 1])) for i in range(0, len(parts), 2)] #Combine strings in pairs to form tuple coordinates.
     return coordinates
 
+#----------------------------------------
 def save_plot_data_as_txt(x_data,y_data,filename):
     with open(filename, 'w') as f:
         f.write("step\tconflict_number\n")
         for x,y in zip(x_data,y_data):
             f.write(f"{x}\t{y}\n")
 
+#----------------------------------------
 def count_txt_files(directory_path):
     """
     Count txt files in specified directory
@@ -949,8 +897,7 @@ if __name__ == "__main__":
     size = tuple(param['map']['dimensions'])
     obstacles =set(param['map']['obstacles'])
 
-    Number_human = len(param['humans'])
-    if num_humans > Number_human:
+    if num_humans > len(param['humans']):
         print('The number of humans in the YAML file is less than the number of humans in the parameter')
         exit()
 
@@ -961,12 +908,15 @@ if __name__ == "__main__":
         human_goal.append(tuple(param['humans']['human{}'.format(i)]['goal']))
      
     print(size)
+    print(agent_start)
     print(agent_goal)
     print(human_goal)
     print(human_start)
     
     #parameter
-    args = (1,agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal)
+    args = [(i,agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,
+                        epsilon,n_episode,human_start,human_goal) for i in range(1,simulation_times+1)]
+                        
     a_star = evaluation_a_star(args)
     mdp = evaluation_mdp(args)
     mprl = evaluation_mprl(args)
