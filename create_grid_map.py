@@ -60,11 +60,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # Read from input file
-    with open(args.param, 'r') as param_file:
-        try:
+    try:
+        with open(args.param, 'r') as param_file:
             param = yaml.load(param_file, Loader=yaml.FullLoader)
-        except yaml.YAMLError as exc:
-            print(exc)
+    except yaml.YAMLError as exc:
+        print(f"Error loading YAML file: {exc}")
+        exit(1)
+    except FileNotFoundError:
+        print(f"YAML file not found: {args.param}")
+        exit(1)
 
     dimension = param["map"]["dimensions"]
     obstacles = param["map"]["obstacles"]

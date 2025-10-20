@@ -252,22 +252,6 @@ def safer_path(path_set,risk_map):
     random_index = random.choice(min_indices)
     return path_set[random_index]
 
-def simulation(env,step):
-	# Human path at each time step
-    plan = []
-    state = human_start
-    plan.append(state)
-    back_point = None
-
-    # Simulate human walking path, record all states
-    for _ in range(step):
-        next_state = env.human_next_state(state,human_goal,back_point)
-        plan.append(next_state)
-        back_point = state if next_state != state else back_point
-        state = next_state
-
-    return plan
-
 def Evaluation_collision_with_human(path,simulator,agent_goal):
     """
     Simulate agent following safest path while humans start from their positions
@@ -382,7 +366,7 @@ def evaluation_mprl(args):
         
     # MPRL evaluation
     collision_count, collision_step, collision_postion, human_path, conflict, reward_mprl= Evaluation_collision_with_human(safe_path,simulator,agent_goal)
-    mprl_success = 1 if (not conflict) and (safe_path[-1] == agent_goal) else 0
+    mprl_success = 1 if (not conflict) and (safe_path and safe_path[-1] == agent_goal) else 0
     if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/mprl/mprl_safe/mprl-path_al_{}_ga_{}_eps_{}_epis_{}_iter{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=safe_path, rows=size[0],cols=size[1])
     if i % 100 == 0:
@@ -412,7 +396,7 @@ def evaluation_mdp(args):
     end_time = time.time()
     Time = end_time - start_time
     collision_count_human, collision_step_human, collision_postion_human, human_path, conflict_human, reward_mdp = Evaluation_collision_with_human(classical_path, simulator,agent_goal)
-    mdp_success = 1 if (not conflict_human) and (classical_path[-1] == agent_goal) else 0
+    mdp_success = 1 if (not conflict_human) and (classical_path and classical_path[-1] == agent_goal) else 0
     if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/mdp/mdp_path/mdp-path_al_{}_ga_{}_eps_{}_epis_{}_iter_{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=classical_path, rows=size[0],cols=size[1])
     if i % 100 == 0:
@@ -440,8 +424,11 @@ def evaluation_a_star(args):
     end_time = time.time()
     Time = end_time - start_time
     path = a_star_agent.a_star_search(agent_start,agent_goal)
+    if path is None:
+        # If no path found, create an empty path
+        path = [agent_start]
     collision_count_a_star, collision_step_a_star, collision_postion_a_star, a_star_human_path, conflict, reward_a_star = Evaluation_collision_with_human(path, simulator,agent_goal)
-    a_star_success = 1 if (not conflict) and (path[-1] == agent_goal) else 0
+    a_star_success = 1 if (not conflict) and (path and path[-1] == agent_goal) else 0
     if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/a_star/a_star_path/a_star-path_al_{}_ga_{}_eps_{}_epis_{}_iter={}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=path, rows=size[0],cols=size[1])
     del env
@@ -456,6 +443,7 @@ def main(name,args):
     reward_list = []
     Time_list = []
     middle_dict = {step:0 for step in range(1,budget+1)}
+    results = []
     if name == 'a_star':
         with multiprocessing.Pool(8) as pool:
             results = list(tqdm(pool.imap_unordered(evaluation_a_star,args),total=simulation_times))
@@ -467,6 +455,7 @@ def main(name,args):
             results = list(tqdm(pool.imap_unordered(evaluation_mdp,args),total=simulation_times))
     else:
         print("Error: Invalid method name", name)
+        return
     
     for result in results:
         col, success, reward, col_steps, Time = result[name]
@@ -560,19 +549,24 @@ if __name__ == "__main__":
     
     
     # Set global random seeds for reproducibility
-    random.seed(42)
-    np.random.seed(42)
+    # random.seed(42)
+    # np.random.seed(42)
     
     # the YAML file(./yaml/*.yaml) contains the information of map, agent and human.
-    with open(args.param, 'r') as param_file:
-        try:
+    try:
+        with open(args.param, 'r') as param_file:
             param = yaml.load(param_file, Loader=yaml.FullLoader)
-        except yaml.YAMLError as exc:
-            print(exc)
+    except yaml.YAMLError as exc:
+        print(f"Error loading YAML file: {exc}")
+        exit(1)
+    except FileNotFoundError:
+        print(f"YAML file not found: {args.param}")
+        exit(1)
+    
     agent_goal = tuple(param['agents']['goal'])
     agent_start = tuple(param['agents']['start'])
     size = tuple(param['map']['dimensions'])
-    obstacles =set(param['map']['obstacles'])
+    obstacles = set(param['map']['obstacles'])
 
     if num_humans > len(param['humans']):
         print('The number of humans in the YAML file is less than the number of humans in the parameter')

@@ -98,7 +98,7 @@ def SIM(env, path_set, beta=0.5):
     for path in base_paths:
         count = 0
         for point in path:
-            if 0 in point or ('size' in globals() and size[0] in point):  # Assume size is external variable
+            if 0 in point or (hasattr(env, 'size') and env.size[0]-1 in point):
                 count += 1
         verge_point.append(count)
     
