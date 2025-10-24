@@ -316,34 +316,3 @@ class MultiPathGenerator:
         Calculate Manhattan distance
         """
         return abs(state1[0] - state2[0]) + abs(state1[1] - state2[1])
-
-if __name__ == "__main__":
-    try:
-        Q = {
-            (0, 0): { (0, 1): 1.0, (1, 0): 0.9 },
-            (0, 1): { (0, 2): 1.0, (1, 1): 0.8 },
-            (1, 0): { (1, 1): 0.7, (2, 0): 0.6 },
-            (0, 2): { (0, 3): 1.0, (1, 2): 0.5 },
-            (1, 1): { (1, 2): 0.6, (0, 1): 0.4 },
-            (2, 0): { (2, 1): 0.5, (1, 0): 0.3 },
-            (1, 2): { (1, 3): 0.7, (0, 2): 0.2 },
-            (2, 1): { (2, 2): 0.4, (1, 1): 0.3 },
-            (1, 3): {},
-            (2, 2): { (2, 3): 0.3, (1, 2): 0.2 },
-            (0, 3): {},
-            (2, 3): {}
-        }
-        
-        s0 = (0, 0)
-        sg = (0, 3)
-        N = 10
-        T = 10
-        env = Env(s0, sg)
-        generator = MultiPathGenerator(env, Q, s0, sg, N, T)
-        paths = generator.generate_paths()
-        
-        print(f"Generated {len(paths)} paths:")
-        for i, path in enumerate(paths, 1):
-            print(f"Path {i}: {path}")
-    except Exception as e:
-        print(f"An error occurred: {e}")

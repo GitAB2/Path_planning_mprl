@@ -350,7 +350,7 @@ def evaluation_mprl(args):
     simulator = MultiHumanSimulator(env, human_start, human_goal, n_humans=num_humans,steps_per_sim=budget)
     start_time = time.time()
     Q, rewards_simulation = agent.q_learning(alpha,gamma,epsilon,agent_start,agent_goal)
-    multi_generator = MultiPathGenerator(env, Q, agent_start, agent_goal, N=1000, T=budget)
+    multi_generator = MultiPathGenerator(env, Q, agent_start, agent_goal, N=2000, T=budget)
     
     mul_path_tuple = multi_generator.generate_paths()
     mul_path = list(map(list, mul_path_tuple))
@@ -369,14 +369,14 @@ def evaluation_mprl(args):
     mprl_success = 1 if (not conflict) and (safe_path and safe_path[-1] == agent_goal) else 0
     if i % 100 == 0:
         env.create_grid_map('result/mprl/Map_{}/human_{}/mprl/mprl_safe/mprl-path_al_{}_ga_{}_eps_{}_epis_{}_iter{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=safe_path, rows=size[0],cols=size[1])
-    if i % 100 == 0:
-        plt.figure(figsize=(10, 6))
-        plt.plot(range(len(rewards_simulation)), rewards_simulation, '--', linewidth=2)
-        plt.title('trian_alpha={}, gamma={}, epsilon={}, episode={}'.format(alpha,gamma,epsilon,n_episode))
-        plt.xlabel('episode')
-        plt.ylabel('Reward')
-        plt.savefig('result/mprl/Map_{}/human_{}/mprl/mprl_train/train-reward_al_{}_ga_{}_eps_{}_epi_{}_iter_{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i),dpi=300,bbox_inches='tight')
-        plt.close()
+    # if i % 100 == 0:
+    #     plt.figure(figsize=(10, 6))
+    #     plt.plot(range(len(rewards_simulation)), rewards_simulation, '--', linewidth=2)
+    #     plt.title('trian_alpha={}, gamma={}, epsilon={}, episode={}'.format(alpha,gamma,epsilon,n_episode))
+    #     plt.xlabel('episode')
+    #     plt.ylabel('Reward')
+    #     plt.savefig('result/mprl/Map_{}/human_{}/mprl/mprl_train/train-reward_al_{}_ga_{}_eps_{}_epi_{}_iter_{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i),dpi=300,bbox_inches='tight')
+    #     plt.close()
     del env
     return {
         'mprl': (collision_count, mprl_success, reward_mprl, collision_step, Time)
@@ -467,60 +467,60 @@ def main(name,args):
             for step in col_steps:
                 middle_dict[step] += 1
     
-        # Use consistent experiment numbering
-        experiment_number = get_next_experiment_number(
-            f'result/mprl/Map_{size[0]}/human_{num_humans}', name)
+    # Use consistent experiment numbering
+    experiment_number = get_next_experiment_number(
+        f'result/mprl/Map_{size[0]}/human_{num_humans}', name)
+    
+    filename = 'result/mprl/Map_{}/human_{}/{}/{}_result/data_{}.txt'.format(
+        size[0], num_humans, name, name, experiment_number)
+    
+    # Ensure directories exist
+    Path(filename).parent.mkdir(parents=True, exist_ok=True)
+    
+    with open(filename, 'w', encoding='utf-8') as f:
+        # Write conflict rate, success rate and reward
+        f.write("{}成功率:{}\n".format(name,success_list))
+        f.write("{}成功率均值:{}\n".format(name,np.mean(success_list)))
+        f.write("{}成功率标准差:{}\n".format(name,np.std(success_list)))
+    
+        f.write("{}冲突率:{}\n".format(name,col_number))
+        f.write("{}冲突率均值:{}\n".format(name,np.mean(col_number)))
+        f.write("{}冲突率标准差:{}\n".format(name,np.std(col_number)))  
         
-        filename = 'result/mprl/Map_{}/human_{}/{}/{}_result/data_{}.txt'.format(
-            size[0], num_humans, name, name, experiment_number)
-        
-        # Ensure directories exist
-        Path(filename).parent.mkdir(parents=True, exist_ok=True)
-        
-        with open(filename, 'w', encoding='utf-8') as f:
-            # Write conflict rate, success rate and reward
-            f.write("{}成功率:{}\n".format(name,success_list))
-            f.write("{}成功率均值:{}\n".format(name,np.mean(success_list)))
-            f.write("{}成功率标准差:{}\n".format(name,np.std(success_list)))
-        
-            f.write("{}冲突率:{}\n".format(name,col_number))
-            f.write("{}冲突率均值:{}\n".format(name,np.mean(col_number)))
-            f.write("{}冲突率标准差:{}\n".format(name,np.std(col_number)))  
-            
-            f.write("{}回报:{}\n".format(name,reward_list))
-            f.write("{}回报均值:{}\n".format(name,np.mean(reward_list)))
-            f.write("{}回报标准差:{}\n".format(name,np.std(reward_list)))
+        f.write("{}回报:{}\n".format(name,reward_list))
+        f.write("{}回报均值:{}\n".format(name,np.mean(reward_list)))
+        f.write("{}回报标准差:{}\n".format(name,np.std(reward_list)))
 
-            f.write("{}时间:{}\n".format(name,Time_list))
-            f.write("{}时间均值:{}\n".format(name,np.mean(Time_list)))
-            f.write("{}时间标准差:{}\n".format(name,np.std(Time_list)))
-        
-        x_values = list(middle_dict.keys())
-        y_values = list(middle_dict.values())
-        
-        # Ensure directories exist for conflict data
-        conflict_dir = 'result/mprl/Map_{}/human_{}/{}/{}_txt'.format(
-            size[0], num_humans, name, name)
-        Path(conflict_dir).mkdir(parents=True, exist_ok=True)
-        
-        save_plot_data_as_txt(x_values, y_values, 
-                            '{}/conflict_{}_{}.txt'.format(conflict_dir, name, experiment_number))
-        
-        # Ensure directories exist for pictures
-        picture_dir = 'result/mprl/Map_{}/human_{}/{}/{}_conflict'.format(
-            size[0], num_humans, name, name)
-        Path(picture_dir).mkdir(parents=True, exist_ok=True)
-        
-        plt.rcParams['figure.figsize'] = (10, 6)
-        plt.plot(x_values, y_values, color='blue', marker='o', label=name)
-        plt.title('conflict')
-        plt.xticks(range(0,budget+1,1))
-        plt.xlabel('step')
-        plt.ylabel('conflict numbers')
-        plt.legend()
-        plt.savefig('{}/conflict_{}_{}.pdf'.format(picture_dir, name, experiment_number),
-                    dpi=300,bbox_inches='tight')
-        plt.close()  # 关闭图形，不显示
+        f.write("{}时间:{}\n".format(name,Time_list))
+        f.write("{}时间均值:{}\n".format(name,np.mean(Time_list)))
+        f.write("{}时间标准差:{}\n".format(name,np.std(Time_list)))
+    
+    x_values = list(middle_dict.keys())
+    y_values = list(middle_dict.values())
+    
+    # Ensure directories exist for conflict data
+    conflict_dir = 'result/mprl/Map_{}/human_{}/{}/{}_txt'.format(
+        size[0], num_humans, name, name)
+    Path(conflict_dir).mkdir(parents=True, exist_ok=True)
+    
+    save_plot_data_as_txt(x_values, y_values, 
+                        '{}/conflict_{}_{}.txt'.format(conflict_dir, name, experiment_number))
+    
+    # Ensure directories exist for pictures
+    picture_dir = 'result/mprl/Map_{}/human_{}/{}/{}_conflict'.format(
+        size[0], num_humans, name, name)
+    Path(picture_dir).mkdir(parents=True, exist_ok=True)
+    
+    plt.rcParams['figure.figsize'] = (10, 6)
+    plt.plot(x_values, y_values, color='blue', marker='o', label=name)
+    plt.title('conflict')
+    plt.xticks(range(0,budget+1,1))
+    plt.xlabel('step')
+    plt.ylabel('conflict numbers')
+    plt.legend()
+    plt.savefig('{}/conflict_{}_{}.pdf'.format(picture_dir, name, experiment_number),
+                dpi=300,bbox_inches='tight')
+    plt.close()  # 关闭图形，不显示
 
 # --------
 if __name__ == "__main__":
@@ -533,7 +533,7 @@ if __name__ == "__main__":
     parser.add_argument('--human_simulations', type=int, default=2000, help='the number of human simulations')
     parser.add_argument('--budget', type=int, default=20, help='number of simulations for evaluation')
     parser.add_argument('--num_humans', type=int, default=1, help='the number of human')
-    parser.add_argument('--method', type=str, default='a_star', help='the method,like mprl,a_star,mdp')
+    parser.add_argument('--method', type=str, default='mprl', help='the method,like mprl,a_star,mdp')
     parser.add_argument('--param', type=str, default='yaml/10x10.yaml', help='the information of map')
     
     args = parser.parse_args()
@@ -552,7 +552,7 @@ if __name__ == "__main__":
     # random.seed(42)
     # np.random.seed(42)
     
-    # the YAML file(./yaml/*.yaml) contains the information of map, agent and human.
+    # the YAML file(yaml/*.yaml) contains the information of map, agent and human.
     try:
         with open(args.param, 'r') as param_file:
             param = yaml.load(param_file, Loader=yaml.FullLoader)

@@ -4,7 +4,7 @@ agents:
 humans:
   human1:
     start: [30,39]
-    goal: [15,2]
+    goal: [6,39]
   human2:
     start: [39,0]
     goal: [0,39]

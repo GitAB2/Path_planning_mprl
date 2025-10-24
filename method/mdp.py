@@ -25,6 +25,9 @@ class QLearningAgent:
         self.legal_actions_cache[state] = valid_actions
 
     def q_learning_with_human(self, alpha=0.1, gamma=0.9, epsilon=0.4, start=None, goals=None, human_simulator=None):
+        if human_simulator is None:
+            print("Please input human simulator")
+            exit(1)
         Q = defaultdict(lambda: {})
 
         reward_iteration = []

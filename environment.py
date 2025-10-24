@@ -41,6 +41,7 @@ class Env:
         return next_state, reward
     
     def get_state_action_space(self,state,action):
+        next_state = tuple()
         if action == 0:  # up
             next_state = (state[0], state[1]-1)
         if action == 1:  # down
