@@ -98,7 +98,7 @@ class HumanAgent(Agent):
         return chosen
 
 class MultiHumanSimulator:
-    """multi human simulator"""
+    """Multi-human simulator"""
     def __init__(self, env, human_start, human_goal, n_humans, steps_per_sim=30):
         self.env = env
         self.num_agents = n_humans
@@ -113,26 +113,24 @@ class MultiHumanSimulator:
         self.conflict_count = 0
 
     def _get_next_state(self, agent, occupied):
-        """计算代理的下一个状态（含碰撞检测）"""
+        """Get next state for agent (with collision detection)"""
         return agent.get_next_state(occupied)
     
     def _simulate_step(self):
-        """单步模拟所有代理"""
-        # 收集当前所有占用位置
-        all_neigibors = []
+        """Simulate one step for all agents"""
+        # Collect all occupied positions
+        all_neighbors = []
         for agent in self.agents:
             neighbors = agent.get_neighbors()
             agent.num_neighbors = len(neighbors)
-            all_neigibors.extend(neighbors)
-        neighbors_count = Counter(all_neigibors)
+            all_neighbors.extend(neighbors)
+        neighbors_count = Counter(all_neighbors)
         occupied = [point for point, count in neighbors_count.items() if count > 1]
         
-        # 类似于并行运行，但是有一个先后顺序
-        
-        # 按照顺序来选择动作，同一时间步中避免冲突
+        # Sort agents by number of neighbors (descending order)
         self.agents.sort(key=lambda x: x.num_neighbors, reverse=True)
         
-        # 更新代理状态（冲突解决：优先保留原有位置的代理）
+        # Update agent states (conflict resolution: prioritize agents who keep their positions)
         for agent in self.agents:
             if agent.state == agent.goal:
                 continue
@@ -140,7 +138,7 @@ class MultiHumanSimulator:
             agent.path.append(next_state)
             agent.state = next_state
 
-            # 检查是否与其他代理的目标位置冲突
+            # Check for conflicts with other agents' positions
         for agent in self.agents:
             conflict = any(
                 agent.state == other_agent.state 
@@ -150,30 +148,28 @@ class MultiHumanSimulator:
                 self.conflict_count += 1
         
     def simulate(self, num_sims=2000):
-        """执行多次模拟"""
+        """Run multiple simulations"""
         all_paths = []
         for _ in range(num_sims):
-            # 重置所有代理状态
+            # Reset all agent states
             for agent in self.agents:
                 agent.state = agent.path[0]
                 agent.path = [agent.path[0]]
             
-            # 运行完整模拟
+            # Run complete simulation
             for _ in range(self.steps_per_sim):
                 self._simulate_step()
             
-            # 收集路径
+            # Collect paths
             all_paths.extend([agent.path for agent in self.agents])
 
         for path in all_paths:
             if len(path) < self.steps_per_sim:
                 path.extend([path[-1]]*(self.steps_per_sim-len(path)))
-        # a_path = [path for path in all_paths if path[-1] == agent.goal]
-        # print("人的路径：",a_path[0])
         return all_paths
     
     def reset(self):
-        """重置模拟器状态"""
+        """Reset simulator state"""
         for agent in self.agents:
             agent.state = agent.path[0]
             agent.path = [agent.path[0]]
@@ -220,8 +216,8 @@ class RiskCalculator:
                 for i in all_occu[step]:
                     ax.add_patch(patches.Rectangle((i[0], i[1]),1,1,edgecolor = 'red',facecolor = 'red',fill=False))
 
-                ax.set_title('j')
-                ax.set_ylabel('i')
+                ax.set_title('Risk Map')
+                ax.set_ylabel('Row')
                 fig.savefig("human_risk_/constraint_"+"_TH_"+str(len(all_occu))+"_step_"+str(step)+".pdf")
                 plt.clf()
                 plt.close()
@@ -296,50 +292,12 @@ def save_plot_data_as_txt(x_data,y_data,filename):
         for x,y in zip(x_data,y_data):
             f.write(f"{x}\t{y}\n")
 
-def count_txt_files(directory_path):
-    """
-    Count txt files in specified directory
-    Parameters directory_path: Target directory path (string)
-    Returns: txt file count
-    """
-    try:
-        # Create Path object and resolve path
-        path = Path(directory_path).expanduser().resolve()
-        
-        # Validate path validity
-        if not path.exists():
-            print(f"Error: Path '{path}' does not exist")
-            return 0
-        if not path.is_dir():
-            print(f"Error: '{path}' is not a directory")
-            return 0
-
-        # Count txt files
-        txt_count = 0
-        for file in path.iterdir():
-            if file.is_file() and file.suffix.lower() == '.txt':
-                txt_count += 1
-
-        return txt_count
-
-    except Exception as e:
-        print(f"Error occurred: {str(e)}")
-        return 0
-
-# Add a new function to get the next experiment number
-def get_next_experiment_number(base_path, method_name):
-    """
-    Get the next experiment number for consistent naming
-    """
-    txt_count = count_txt_files(f'{base_path}/{method_name}/{method_name}_txt')
-    return txt_count + 1
-
 def evaluation_mprl(args):
     mul_path = []
     i = args[0]
     agent_start,agent_goal,obstacles,size,num_humans,human_simulations,budget,alpha,gamma,epsilon,n_episode,human_start,human_goal,beta = args[1]
 
-    seed = 42 + i
+    seed = 123 + i
     random.seed(seed)
     np.random.seed(seed)
 
@@ -365,15 +323,13 @@ def evaluation_mprl(args):
     # MPRL evaluation
     collision_count, collision_step, collision_postion, human_path, conflict, reward_mprl= Evaluation_collision_with_human(safe_path,simulator,agent_goal)
     mprl_success = 1 if (not conflict) and (safe_path and safe_path[-1] == agent_goal) else 0
-    # if i % 100 == 0:
-    #     env.create_grid_map('result/mprl/Map_{}/human_{}/mprl/mprl_safe/mprl-path_al_{}_ga_{}_eps_{}_epis_{}_iter{}.pdf'.format(size[0],num_humans,alpha,gamma,epsilon,n_episode,i), path=safe_path, rows=size[0],cols=size[1])
     del env
     return {
         'mprl': (collision_count, mprl_success, reward_mprl, collision_step, Time)
     }
 
 
-# multi-processing(8 kernel)
+# Multi-processing (8 cores)
 def multiproceesing_method(name,args):
     col_number = []
     success_list = []
@@ -399,31 +355,31 @@ def multiproceesing_method(name,args):
     # Use consistent experiment numbering
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     result_dir = "result/experiment_Map_{}x{}".format(size[0],size[1])
-    file_output = result_dir + f'exp_output_human_{num_humans}_{timestamp}.txt'
+    file_output = result_dir + f'/exp_output_human_{num_humans}_{timestamp}.txt'
     
     # Ensure directories exist
     Path(file_output).parent.mkdir(parents=True, exist_ok=True)
     
     with open(file_output, 'w', encoding='utf-8') as f:
-        # Write conflict rate, success rate and reward
-        f.write("{}成功率:{}\n".format(name,success_list))
-        f.write("{}成功率均值:{}\n".format(name,np.mean(success_list)))
-        f.write("{}成功率标准差:{}\n".format(name,np.std(success_list)))
+        # Write success rate, conflict rate and reward
+        f.write("{} success rate:{}\n".format(name,success_list))
+        f.write("{} average success rate:{}\n".format(name,np.mean(success_list)))
+        f.write("{} success rate std:{}\n".format(name,np.std(success_list)))
     
-        f.write("{}冲突率:{}\n".format(name,col_number))
-        f.write("{}冲突率均值:{}\n".format(name,np.mean(col_number)))
-        f.write("{}冲突率标准差:{}\n".format(name,np.std(col_number)))  
+        f.write("{} conflict rate:{}\n".format(name,col_number))
+        f.write("{} average conflict rate:{}\n".format(name,np.mean(col_number)))
+        f.write("{} conflict rate std:{}\n".format(name,np.std(col_number)))  
         
-        f.write("{}回报:{}\n".format(name,reward_list))
-        f.write("{}回报均值:{}\n".format(name,np.mean(reward_list)))
-        f.write("{}回报标准差:{}\n".format(name,np.std(reward_list)))
+        f.write("{} reward:{}\n".format(name,reward_list))
+        f.write("{} average reward:{}\n".format(name,np.mean(reward_list)))
+        f.write("{} reward std:{}\n".format(name,np.std(reward_list)))
     
     x_values = list(middle_dict.keys())
     y_values = list(middle_dict.values())
     
     # Ensure directories exist for conflict data
-    conflict_output = result_dir + f'exp_conflict_human_{num_humans}_{timestamp}.txt'
-    Path(conflict_output).mkdir(parents=True, exist_ok=True)
+    conflict_output = result_dir + f'/exp_conflict_human_{num_humans}_{timestamp}.txt'
+    Path(conflict_output).parent.mkdir(parents=True, exist_ok=True)
     
     save_plot_data_as_txt(x_values, y_values, conflict_output)
     
@@ -442,7 +398,7 @@ if __name__ == "__main__":
     parser.add_argument('--num_humans', type=int, default=1, help='the number of human')
     parser.add_argument('--method', type=str, default='mprl', help='the method name,like mprl')
     parser.add_argument('--param', type=str, default='yaml/10x10.yaml', help='the information of map')
-    parser.add_argument('--flag_multi_process', type=bool, default=False, help='whether to use multi-processing')
+    parser.add_argument('--flag_multi_process', type=bool, default=True, help='whether to use multi-processing')
 
     
     args = parser.parse_args()
@@ -506,4 +462,3 @@ if __name__ == "__main__":
         print(result)
     #the data in the result folder
     print('The algorithm is done! Thanks for your patience!')
-    

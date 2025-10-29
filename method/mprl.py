@@ -27,7 +27,7 @@ class QLearningAgent:
         reward_iteration = []
         # test_reward = [] # To test
 
-        for i in tqdm(range(self.n_episodes), leave=False):
+        for _ in range(self.n_episodes):
             state = start
             episode_reward = 0.0
             t = 1
