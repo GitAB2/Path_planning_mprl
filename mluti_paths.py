@@ -113,7 +113,7 @@ class MultiPathGenerator:
                 else:
                     a = random.choice(list(set(all_a) - set(best_action)))
             actions.append(a)
-            next_state = self._apply_action(current_state, a)
+            next_state = self._apply_action(current_state, a)  # pyright: ignore[reportArgumentType]
             
             if next_state in visited:
                 break
@@ -124,7 +124,7 @@ class MultiPathGenerator:
             
             t += 1
 
-        return tuple(path), tuple(actions), limit_t
+        return tuple(path), tuple(actions), limit_t  # pyright: ignore[reportReturnType]
     
     def _apply_action(self, state: Tuple, action: int) -> Tuple:
         """
