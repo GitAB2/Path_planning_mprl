@@ -1,11 +1,7 @@
 import copy
-import numpy as np
 import math
-from reportlab.lib import colors
-from reportlab.lib.utils import ImageReader
 import matplotlib
 matplotlib.use('Agg')  # 设置为非交互式后端，不显示图形界面
-import matplotlib.pyplot as plt
 
 class Env:
     def __init__(self, agent_start, agent_goals, obstacles, size=(10,10)):

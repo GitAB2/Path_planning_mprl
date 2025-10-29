@@ -1,9 +1,6 @@
-import random
 import numpy as np
 from collections import defaultdict
-from environment import Env
 from tqdm import tqdm
-from mluti_paths import MultiPathGenerator
 
 class QLearningAgent:
     def __init__(self, env, actions, n_episodes):
@@ -24,23 +21,25 @@ class QLearningAgent:
                 valid_actions.append(action)
         self.legal_actions_cache[state] = valid_actions
 
-    def q_learning(self, alpha=0.1, gamma=0.9, epsilon=0.4, start=None, goals=None):
+    def q_learning(self, alpha=0.1, gamma=0.9, epsilon=0.4, start=None, goal=None):
         # Training
         Q = {}
         reward_iteration = []
+        # test_reward = [] # To test
 
         for i in tqdm(range(self.n_episodes), leave=False):
             state = start
             episode_reward = 0.0
-            while state != goals:
-                # Fast Q-table entry access or initialization
+            t = 1
+            while state != goal and t <= 100:
+
                 if state not in Q:
                     Q[state] = {a: 0.0 for a in self.legal_actions_cache[state]}
+
                 action = self._select_action(Q[state], epsilon)
                 next_state, reward = self.env.step(state, action, 'train')
                 episode_reward += reward
 
-                # Pre-calculate next_state Q-table entry
                 if next_state not in Q:
                     Q[next_state] = {a: 0.0 for a in self.legal_actions_cache[next_state]}
 
@@ -51,8 +50,12 @@ class QLearningAgent:
                 Q[state][action] += alpha * (reward + gamma * max_q - current_q)
 
                 state = next_state
-                
+        
             reward_iteration.append(episode_reward)
+            # if (i+1) % 10 == 0:
+            #     e_test_reward = self.test(Q, start, goal)
+            #     test_reward.append(e_test_reward)
+
         return Q, reward_iteration
 
     def _select_action(self, action_values, epsilon):
@@ -60,8 +63,20 @@ class QLearningAgent:
         if np.random.random() < epsilon:
             return np.random.choice(list(action_values.keys()))
         max_value = max(action_values.values())
-        max_actions = [a for a, v in action_values.items() if v == max_value]
+        max_actions = [a for a, v in action_values.items() if np.isclose(v, max_value)]
         return np.random.choice(max_actions)
+
+    def test(self, Q, start, goals):
+        reward_test = 0.0
+        state = start
+        t = 1
+        while state != goals and t <= 100:
+            action = self._select_action(Q[state], 0.0)
+            next_state, reward = self.env.step(state, action, 'test')
+            reward_test += reward
+            t += 1
+            state = next_state
+        return reward_test
 
 # Move the limit function here as it's used by MPRL
 def limit(all_actions, previous_action=None):

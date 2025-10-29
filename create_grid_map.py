@@ -55,8 +55,8 @@ def create_grid_map(filename, obstacles, path=None, rows=10, cols=10, cell_size=
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Create grid map with path")
-    parser.add_argument("--param",type=str,default="yaml/20x20.yaml", help="Input file containing map and obstacles")
-    parser.add_argument("--output",type=str,default="20_map.pdf", help='output file with the schedule')
+    parser.add_argument("--param",type=str,default="yaml/10x10.yaml", help="Input file containing map and obstacles")
+    parser.add_argument("--output",type=str,default="10_map.pdf", help='output file with the schedule')
     args = parser.parse_args()
 
     # Read from input file

@@ -1,11 +1,9 @@
 import copy
-from itertools import count
 import random
 from typing import List, Dict, Set, Tuple, Optional
-from environment import Env
 
 class MultiPathGenerator:
-    def __init__(self,env, Q: Dict[Tuple, Dict[Tuple, float]], s0: Tuple, sg: Tuple, N = 1000, T=20):
+    def __init__(self,env, Q: Dict[Tuple, Dict[Tuple, float]], s0: Tuple, sg: Tuple, N = 2000, T=20):
         """
         Initialize multi-path generator
         """
@@ -22,7 +20,7 @@ class MultiPathGenerator:
         self.P_list = {}
         self.B_list = {}
         
-    def greedy_policy(self, current_state: Tuple, Action=None, Actions=None, Previous_path=None, visited: Optional[Set[Tuple]] = None) -> List[Tuple]:
+    def greedy_policy(self, current_state, Action=None, Actions=None, Previous_path=None, visited: Optional[Set[Tuple]] = None):
         """
         Generate path using greedy policy
         """
@@ -33,7 +31,7 @@ class MultiPathGenerator:
             path_sequence = Previous_path
             cutoff_index = path_sequence.index(current_state)
             path = list(path_sequence[:cutoff_index])   
-            actions = list(Actions[:cutoff_index])
+            actions = list(Actions[:cutoff_index])  # pyright: ignore[reportOptionalSubscript]
             limit_t = cutoff_index
         else:
             path = []
@@ -68,7 +66,7 @@ class MultiPathGenerator:
 
         return tuple(path), tuple(actions), limit_t
 
-    def sub_greedy_policy(self, current_state: Tuple, Action=None, Actions=None, Previous_path=None, visited: Optional[Set[Tuple]] = None) -> List[Tuple]:
+    def sub_greedy_policy(self, current_state, Action=None, Actions=None, Previous_path=None, visited: Optional[Set[Tuple]] = None) -> List[Tuple]:
         """
         Generate path using greedy policy
         """
@@ -83,7 +81,7 @@ class MultiPathGenerator:
                 print(self.B_list)
             cutoff_index = path_sequence.index(current_state)
             path = list(path_sequence[:cutoff_index])   
-            actions = list(Actions[:cutoff_index])
+            actions = list(Actions[:cutoff_index])  # pyright: ignore[reportOptionalSubscript]
             limit_t = cutoff_index
         else:
             path = []
@@ -92,10 +90,12 @@ class MultiPathGenerator:
         path.append(current_state)
         visited = set(path)
         t = len(path)-1
-       
-        while current_state != self.sg and t <= self.T and self.manhattan_distance(current_state,self.sg) <=+self.T-t:
-            if current_state in self.P_list.keys():
+        flag = 0
+
+        while current_state != self.sg and t <= self.T and self.manhattan_distance(current_state,self.sg) <= self.T-t:
+            if current_state in self.P_list.keys() and flag == 0:
                 a = Action
+                flag = 1
                 if not self.P_list[current_state]:
                     if a not in self.P_list[current_state]:
                         print('actions:',current_state, a, self.P_list)
@@ -126,7 +126,7 @@ class MultiPathGenerator:
 
         return tuple(path), tuple(actions), limit_t
     
-    def _apply_action(self, state: Tuple, action: Tuple) -> Tuple:
+    def _apply_action(self, state: Tuple, action: int) -> Tuple:
         """
         Apply action to state to get new state
         """
@@ -146,7 +146,7 @@ class MultiPathGenerator:
                     anchors.append(state)
         return anchors
     
-    def update_lists(self, Path: Tuple[Tuple], Actions: List[int], limit_t: int):
+    def update_lists(self, Path, Actions, limit_t: int):
         """
         Update P_list and B_list
         """
@@ -160,9 +160,11 @@ class MultiPathGenerator:
                 continue
             max_value = max(self.Q[anchor].values())
             all_a = list(self.Q[anchor].keys())
-            all_a.remove(actions[i])
+            if actions[i] in all_a:
+                all_a.remove(actions[i])
             if i > 0:
-                all_a.remove(self.limit_action(actions[i-1]))
+                if self.limit_action(actions[i-1]) in all_a:
+                    all_a.remove(self.limit_action(actions[i-1]))  # pyright: ignore[reportArgumentType]
                 a_list = [a for a in all_a if abs(max_value - self.Q[anchor][a]) < 1e-3]
                 random.shuffle(a_list)
                 if a_list:
@@ -171,7 +173,7 @@ class MultiPathGenerator:
                 if all_a:
                     self.B_list.update({anchor:all_a})
             
-    def update_lists_suboptimal(self, Path: List[Tuple], Actions: List[int], limit_t: int):
+    def update_lists_suboptimal(self, Path, Actions, limit_t: int):
         """
         Update lists for suboptimal paths
         """
@@ -185,9 +187,11 @@ class MultiPathGenerator:
                 continue
             max_value = max(self.Q[anchor].values())
             all_a = list(self.Q[anchor].keys())
-            all_a.remove(actions[i])
+            if actions[i] in all_a: 
+                all_a.remove(actions[i])
             if i > 0:
-                all_a.remove(self.limit_action(actions[i-1]))
+                if self.limit_action(actions[i-1]) in all_a:
+                    all_a.remove(self.limit_action(actions[i-1]))  # pyright: ignore[reportArgumentType]
                 a_list = [a for a in all_a if abs(max_value - self.Q[anchor][a]) > 1e-3]
                 a_list.sort(key=lambda x: self.Q[anchor][x], reverse=True)
                 if a_list:
@@ -197,7 +201,7 @@ class MultiPathGenerator:
                 if a_list:
                     self.P_list.update({anchor:a_list})     
             
-    def limit_action(self, previous_action=None):
+    def limit_action(self, previous_action):
         """
         Limit action sequence to avoid consecutive opposite actions
         """
@@ -210,14 +214,14 @@ class MultiPathGenerator:
         action = opposite_actions.get(previous_action)
         return action
   
-    def generate_paths(self) -> List[List[Tuple]]:
+    def generate_paths(self) -> Dict[str, Dict]:
         """
         Main function: generate multiple paths
         """
         base_path, actions, t = self.greedy_policy(self.s0)
         if not base_path:
             print('have no path')
-            return []
+            return {}
         self.X_bar = {}
         self.X_bar.update({
             base_path:{
@@ -239,7 +243,7 @@ class MultiPathGenerator:
                 self.update_lists(base,actions,limit_t)
                 if not self.B_list:
                     continue
-                for anchor in self.B_list.keys():
+                for anchor in list(self.B_list.keys()):
                     for a in self.B_list[anchor]:
                         new_path, all_a, t = self.greedy_policy(anchor, a, Previous_path = base, Actions = actions)
                         if new_path and new_path[-1] == self.sg and len(new_path) <= self.T:
@@ -269,7 +273,7 @@ class MultiPathGenerator:
                 self.update_lists_suboptimal(base, actions, limit_t)
                 if not self.P_list:
                     continue
-                for anchor in self.P_list.keys():
+                for anchor in list(self.P_list.keys()):
                     for a in self.P_list[anchor]:
                         first_new_path, all_a, t = self.sub_greedy_policy(anchor, a, Previous_path = base, Actions = actions)
                         if first_new_path and first_new_path[-1] == self.sg and len(first_new_path) <= self.T:
