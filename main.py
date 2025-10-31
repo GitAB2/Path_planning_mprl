@@ -215,10 +215,10 @@ class RiskCalculator:
                 seaborn.heatmap(grid, square= True, cbar= False, cmap="Greys", linewidths = 1, linecolor="black", annot= True, fmt=".3g")
                 for i in all_occu[step]:
                     ax.add_patch(patches.Rectangle((i[0], i[1]),1,1,edgecolor = 'red',facecolor = 'red',fill=False))
-
-                ax.set_title('Risk Map')
-                ax.set_ylabel('Row')
-                fig.savefig("human_risk_/constraint_"+"_TH_"+str(len(all_occu))+"_step_"+str(step)+".pdf")
+                if (step+1) % 2 == 0:
+                    ax.set_title('Risk Map')
+                    ax.set_ylabel('Row')
+                    fig.savefig("human_risk/constraint_"+"_TH_"+str(len(all_occu)-1)+"_step_"+str(step+1)+".pdf")
                 plt.clf()
                 plt.close()
         return risk_map
@@ -398,7 +398,7 @@ if __name__ == "__main__":
     parser.add_argument('--num_humans', type=int, default=1, help='the number of human')
     parser.add_argument('--method', type=str, default='mprl', help='the method name,like mprl')
     parser.add_argument('--param', type=str, default='yaml/10x10.yaml', help='the information of map')
-    parser.add_argument('--flag_multi_process', type=bool, default=True, help='whether to use multi-processing')
+    parser.add_argument('--flag_multi_process', type=bool, default=False, help='whether to use multi-processing')
 
     
     args = parser.parse_args()
@@ -459,6 +459,6 @@ if __name__ == "__main__":
         multiproceesing_method(method, parameter)
     else:
         result = evaluation_mprl((1,e_args))
-        print(result)
+        print('collision_count:', result[method][0], 'success:', result[method][1], 'reward:', result[method][2])
     #the data in the result folder
     print('The algorithm is done! Thanks for your patience!')
